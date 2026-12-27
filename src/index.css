@@ -1,0 +1,73 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --color-canvas: #090D16;
+  --color-surface: #111827;
+  --color-card: #151E2E;
+  --color-line: #1E293B;
+  --color-line-strong: #2A3750;
+  --color-accent: #2563EB;
+  --color-accent-hover: #1D4ED8;
+  --color-highlight: #38BDF8;
+  --color-ok: #16A34A;
+  --color-ok-text: #4ADE80;
+  --color-er: #EF4444;
+  --color-warn: #F59E0B;
+  --color-ink: #F8FAFC;
+  --color-muted: #94A3B8;
+}
+
+:root {
+  color-scheme: dark;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+html {
+  background-color: #090D16;
+  color: #F8FAFC;
+  font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  scroll-padding-top: env(safe-area-inset-top, 0px);
+}
+
+body {
+  background-color: #090D16;
+  color: #F8FAFC;
+  min-height: 100dvh;
+}
+
+input, select, textarea {
+  color-scheme: dark;
+}
+
+:focus-visible {
+  outline: 2px solid #38BDF8;
+  outline-offset: 2px;
+}
+
+@keyframes fadeSlide {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.view-enter {
+  animation: fadeSlide 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .view-enter {
+    animation: none;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}

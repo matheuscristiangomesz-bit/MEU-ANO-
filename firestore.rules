@@ -1,0 +1,320 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Global primitive helpers
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    function isSignedIn() { return request.auth != null; }
+    function isVerified() { return isSignedIn() && request.auth.token.email_verified == true; }
+    function isOwner(userId) { return isSignedIn() && request.auth.uid == userId; }
+    function isVerifiedOwner(userId) { return isVerified() && request.auth.uid == userId; }
+
+    function isIsoDate(v) {
+      return v is string && v.size() == 10 && v.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+    function isTimeStr(v) {
+      return v is string && v.size() == 5 && v.matches('^\\d{2}:\\d{2}$');
+    }
+    function isOptTime(v) {
+      return v == null || isTimeStr(v);
+    }
+    function isOptStr(v, maxLen) {
+      return v == null || (v is string && v.size() <= maxLen);
+    }
+    function isReqStr(v, maxLen) {
+      return v is string && v.size() >= 1 && v.size() <= maxLen;
+    }
+
+    // Validation blueprints
+    function isValidUserProfile(d, userId) {
+      return d.keys().hasAll(['uid', 'displayName', 'email', 'photoURL', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'createdAt', 'updatedAt'])
+        && d.uid == userId
+        && isValidId(d.uid)
+        && isReqStr(d.displayName, 120)
+        && isReqStr(d.email, 200)
+        && isOptStr(d.photoURL, 500)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidLancamento(d, userId) {
+      return d.keys().hasAll(['ownerId', 'tipo', 'desc', 'cat', 'valor', 'data', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['ownerId', 'tipo', 'desc', 'cat', 'valor', 'data', 'createdAt', 'updatedAt'])
+        && d.ownerId == userId
+        && d.tipo in ['receita', 'despesa']
+        && isReqStr(d.desc, 160)
+        && isReqStr(d.cat, 60)
+        && (d.valor is int || d.valor is float) && d.valor >= 0 && d.valor <= 1000000000
+        && isIsoDate(d.data)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidMetaFinanceira(d, userId) {
+      return d.keys().hasAll(['ownerId', 'nome', 'alvo', 'ini', 'prazo', 'obs', 'movs', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['ownerId', 'nome', 'alvo', 'ini', 'prazo', 'obs', 'movs', 'createdAt', 'updatedAt'])
+        && d.ownerId == userId
+        && isReqStr(d.nome, 120)
+        && (d.alvo is int || d.alvo is float) && d.alvo > 0 && d.alvo <= 1000000000
+        && isIsoDate(d.ini)
+        && isIsoDate(d.prazo)
+        && d.prazo >= d.ini
+        && isOptStr(d.obs, 500)
+        && d.movs is list && d.movs.size() <= 200
+        && (d.movs.size() == 0 || (
+          d.movs[0] is map
+          && d.movs[0].keys().hasAll(['v', 'd'])
+          && d.movs[0].keys().hasOnly(['v', 'd'])
+          && (d.movs[0].v is int || d.movs[0].v is float)
+          && isIsoDate(d.movs[0].d)
+        ))
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidHabito(d, userId) {
+      return d.keys().hasAll(['ownerId', 'nome', 'freq', 'hor', 'criado', 'feitos', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['ownerId', 'nome', 'freq', 'hor', 'criado', 'feitos', 'createdAt', 'updatedAt'])
+        && d.ownerId == userId
+        && isReqStr(d.nome, 120)
+        && d.freq in ['diária', 'semanal']
+        && isOptTime(d.hor)
+        && isIsoDate(d.criado)
+        && d.feitos is list && d.feitos.size() <= 400
+        && (d.feitos.size() == 0 || isIsoDate(d.feitos[0]))
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidCompromisso(d, userId) {
+      return d.keys().hasAll(['ownerId', 'titulo', 'data', 'ini', 'fim', 'obs', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['ownerId', 'titulo', 'data', 'ini', 'fim', 'obs', 'createdAt', 'updatedAt'])
+        && d.ownerId == userId
+        && isReqStr(d.titulo, 160)
+        && isIsoDate(d.data)
+        && isTimeStr(d.ini)
+        && isTimeStr(d.fim)
+        && d.fim > d.ini
+        && isOptStr(d.obs, 500)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidTarefa(d, userId) {
+      return d.keys().hasAll(['ownerId', 'titulo', 'obs', 'data', 'hor', 'prio', 'status', 'cat', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['ownerId', 'titulo', 'obs', 'data', 'hor', 'prio', 'status', 'cat', 'createdAt', 'updatedAt'])
+        && d.ownerId == userId
+        && isReqStr(d.titulo, 160)
+        && isOptStr(d.obs, 500)
+        && isIsoDate(d.data)
+        && isOptTime(d.hor)
+        && d.prio in ['baixa', 'média', 'alta']
+        && d.status in ['pendente', 'em andamento', 'concluída']
+        && isOptStr(d.cat, 60)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidMetaPessoal(d, userId) {
+      return d.keys().hasAll(['ownerId', 'nome', 'obs', 'cat', 'ini', 'prazo', 'status', 'pct', 'etapas', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['ownerId', 'nome', 'obs', 'cat', 'ini', 'prazo', 'status', 'pct', 'etapas', 'createdAt', 'updatedAt'])
+        && d.ownerId == userId
+        && isReqStr(d.nome, 120)
+        && isOptStr(d.obs, 500)
+        && d.cat in ['Pessoal', 'Profissional', 'Financeira', 'Estudos', 'Saúde', 'Outros']
+        && isIsoDate(d.ini)
+        && isIsoDate(d.prazo)
+        && d.prazo >= d.ini
+        && d.status in ['em andamento', 'pausada', 'concluída']
+        && (d.pct == null || ((d.pct is int || d.pct is float) && d.pct >= 0 && d.pct <= 100))
+        && d.etapas is list && d.etapas.size() <= 100
+        && (d.etapas.size() == 0 || (
+          d.etapas[0] is map
+          && d.etapas[0].keys().hasAll(['t', 'f'])
+          && d.etapas[0].keys().hasOnly(['t', 'f'])
+          && isReqStr(d.etapas[0].t, 120)
+          && d.etapas[0].f is bool
+        ))
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidSessaoFoco(d, userId) {
+      return d.keys().hasAll(['ownerId', 'data', 'min', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['ownerId', 'data', 'min', 'createdAt', 'updatedAt'])
+        && d.ownerId == userId
+        && isIsoDate(d.data)
+        && (d.min is int || d.min is float) && d.min >= 1 && d.min <= 180
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    // User profile (PII strictly owner-only)
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'photoURL', 'updatedAt']);
+      allow delete: if false;
+
+      // Lançamentos financeiros
+      match /lancamentos/{docId} {
+        allow get: if isOwner(userId) && isValidId(docId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(docId)
+          && isValidLancamento(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(docId)
+          && isValidLancamento(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['tipo', 'desc', 'cat', 'valor', 'data', 'updatedAt']);
+        allow delete: if isVerifiedOwner(userId) && isValidId(docId);
+      }
+
+      // Metas financeiras
+      match /metas_financeiras/{docId} {
+        allow get: if isOwner(userId) && isValidId(docId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(docId)
+          && isValidMetaFinanceira(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(docId)
+          && isValidMetaFinanceira(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['nome', 'alvo', 'ini', 'prazo', 'obs', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['movs', 'updatedAt'])
+          );
+        allow delete: if isVerifiedOwner(userId) && isValidId(docId);
+      }
+
+      // Hábitos
+      match /habitos/{docId} {
+        allow get: if isOwner(userId) && isValidId(docId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(docId)
+          && isValidHabito(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(docId)
+          && isValidHabito(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().criado == existing().criado
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['nome', 'freq', 'hor', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['feitos', 'updatedAt'])
+          );
+        allow delete: if isVerifiedOwner(userId) && isValidId(docId);
+      }
+
+      // Compromissos
+      match /compromissos/{docId} {
+        allow get: if isOwner(userId) && isValidId(docId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(docId)
+          && isValidCompromisso(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(docId)
+          && isValidCompromisso(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['titulo', 'data', 'ini', 'fim', 'obs', 'updatedAt']);
+        allow delete: if isVerifiedOwner(userId) && isValidId(docId);
+      }
+
+      // Tarefas
+      match /tarefas/{docId} {
+        allow get: if isOwner(userId) && isValidId(docId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(docId)
+          && isValidTarefa(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(docId)
+          && isValidTarefa(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['titulo', 'obs', 'data', 'hor', 'prio', 'status', 'cat', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          );
+        allow delete: if isVerifiedOwner(userId) && isValidId(docId);
+      }
+
+      // Metas pessoais
+      match /metas_pessoais/{docId} {
+        allow get: if isOwner(userId) && isValidId(docId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(docId)
+          && isValidMetaPessoal(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(docId)
+          && isValidMetaPessoal(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['nome', 'obs', 'cat', 'ini', 'prazo', 'status', 'pct', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['etapas', 'updatedAt'])
+          );
+        allow delete: if isVerifiedOwner(userId) && isValidId(docId);
+      }
+
+      // Sessões de foco (Pomodoro)
+      match /sessoes_foco/{docId} {
+        allow get: if isOwner(userId) && isValidId(docId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(docId)
+          && isValidSessaoFoco(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if false;
+        allow delete: if isVerifiedOwner(userId) && isValidId(docId);
+      }
+    }
+  }
+}
