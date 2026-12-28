@@ -22,13 +22,43 @@ export function LoginView() {
     try {
       await signInWithGoogle();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : '';
-      if (msg.includes('popup-closed-by-user') || msg.includes('cancelled-popup-request')) {
+      console.error('Google Sign-In error:', err);
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code: unknown }).code)
+          : '';
+      const host = typeof window !== 'undefined' ? window.location.hostname : '';
+
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
         setErrorMsg('Login cancelado. Clique novamente para entrar.');
-      } else if (msg.includes('popup-blocked')) {
-        setErrorMsg('O navegador bloqueou a janela de login. Permita pop-ups para continuar.');
+      } else if (code === 'auth/popup-blocked') {
+        setErrorMsg(
+          'O navegador bloqueou a janela de login. Permita pop-ups para este site e tente novamente.'
+        );
+      } else if (code === 'auth/unauthorized-domain') {
+        setErrorMsg(
+          `Domínio não autorizado no Firebase Authentication (${host}). Adicione este domínio em Authentication > Settings > Authorized domains no console do Firebase.`
+        );
+      } else if (code === 'auth/operation-not-allowed' || code === 'auth/configuration-not-found') {
+        setErrorMsg(
+          'O login com Google ainda não está habilitado no projeto Firebase. Ative o provedor Google em Authentication > Sign-in method no console do Firebase.'
+        );
+      } else if (code === 'auth/network-request-failed') {
+        setErrorMsg('Falha de rede ao conectar com o Google. Verifique sua conexão e tente novamente.');
+      } else if (code === 'auth/web-storage-unsupported') {
+        setErrorMsg(
+          'Seu navegador bloqueou o armazenamento necessário para login. Libere cookies/armazenamento para este site ou abra o app em uma nova aba.'
+        );
+      } else if (code === 'auth/internal-error') {
+        setErrorMsg(
+          'Erro interno na autenticação do Google (auth/internal-error). Tente abrir o app em uma nova aba ou limpar cookies do site.'
+        );
       } else {
-        setErrorMsg('Não foi possível entrar agora. Tente novamente.');
+        setErrorMsg(
+          code
+            ? `Não foi possível entrar agora (${code}). Tente novamente.`
+            : 'Não foi possível entrar agora. Tente novamente.'
+        );
       }
     } finally {
       setLoading(false);
