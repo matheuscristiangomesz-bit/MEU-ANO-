@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   limit,
   onSnapshot,
   query,
@@ -11,30 +12,48 @@ import {
   setDoc,
   updateDoc,
   where,
+  writeBatch,
 } from 'firebase/firestore';
 import {
   BarChart3,
+  Bell,
+  BookOpen,
   CalendarDays,
   CheckSquare,
   Clock,
+  Droplets,
+  HeartPulse,
   LayoutDashboard,
   LogOut,
+  MessageSquare,
   Repeat,
   Target,
+  Utensils,
   Wallet,
 } from 'lucide-react';
 import {
   COLLECTION_PATHS,
+  DEFAULT_PREF_AGUA,
+  DEFAULT_PREF_MIDIAS,
+  DEFAULT_PREF_NOTIF,
   LIMITS,
   MENU_TABS,
   safeId,
+  sanitizeStr,
   type AppDataState,
   type CollectionKey,
   type Compromisso,
+  type FraseFavorita,
   type Habito,
   type Lancamento,
   type MetaFinanceira,
   type MetaPessoal,
+  type MidiaItem,
+  type PesoCorporal,
+  type PrefMidias,
+  type PrefNotificacoes,
+  type Refeicao,
+  type SaudeVaultConfig,
   type SessaoFoco,
   type TabId,
   type Tarefa,
@@ -48,17 +67,26 @@ import {
   OperationType,
   signOutUser,
 } from './lib/firebase';
-import { iso } from './lib/date';
+import { iso, sum } from './lib/date';
+import { buildNotifications, dispatchBrowserNotifications, nowHHMM } from './lib/notifications';
+import type { DailyQuote } from './data/quotes';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { LoginView } from './components/LoginView';
+import { PWAInstallButton } from './components/PWAInstallButton';
 import { DashboardView } from './components/views/DashboardView';
 import { FinanceiroView } from './components/views/FinanceiroView';
 import { HabitosView } from './components/views/HabitosView';
 import { AgendaView } from './components/views/AgendaView';
 import { TarefasView } from './components/views/TarefasView';
 import { MetasView } from './components/views/MetasView';
+import { AlimentacaoView } from './components/views/AlimentacaoView';
+import { AguaView } from './components/views/AguaView';
+import { SaudeView } from './components/views/SaudeView';
+import { MidiaView } from './components/views/MidiaView';
 import { PomodoroView } from './components/views/PomodoroView';
 import { EstatisticasView } from './components/views/EstatisticasView';
+import { AssistenteView } from './components/views/AssistenteView';
+import { NotificacoesView } from './components/views/NotificacoesView';
 
 const NAV_ICONS: Record<TabId, typeof LayoutDashboard> = {
   Dashboard: LayoutDashboard,
@@ -67,8 +95,14 @@ const NAV_ICONS: Record<TabId, typeof LayoutDashboard> = {
   Agenda: CalendarDays,
   Tarefas: CheckSquare,
   Metas: Target,
+  Alimentação: Utensils,
+  Água: Droplets,
+  Saúde: HeartPulse,
+  Mídia: BookOpen,
   Pomodoro: Clock,
   Estatísticas: BarChart3,
+  Assistente: MessageSquare,
+  Notificações: Bell,
 };
 
 const EMPTY_STATE: AppDataState = {
@@ -79,6 +113,13 @@ const EMPTY_STATE: AppDataState = {
   tar: [],
   meta: [],
   sess: [],
+  frases: [],
+  refeicoes: [],
+  pesos: [],
+  agua: [],
+  exames: [],
+  msgs: [],
+  midias: [],
 };
 
 const ALL_KEYS = Object.keys(COLLECTION_PATHS) as CollectionKey[];
@@ -112,6 +153,15 @@ function MeuAnoApp() {
   const [avatarError, setAvatarError] = useState(false);
   const noticeTimer = useRef<number | null>(null);
 
+  // Per-user preferences & health vault config
+  const [prefAgua, setPrefAgua] = useState<{ metaMl: number }>(DEFAULT_PREF_AGUA);
+  const [prefNotif, setPrefNotif] =
+    useState<Omit<PrefNotificacoes, 'ownerId' | 'tipo'>>(DEFAULT_PREF_NOTIF);
+  const [prefMidias, setPrefMidias] =
+    useState<Omit<PrefMidias, 'ownerId' | 'tipo'>>(DEFAULT_PREF_MIDIAS);
+  const [vaultConfig, setVaultConfig] = useState<SaudeVaultConfig | null>(null);
+  const [vaultConfigLoaded, setVaultConfigLoaded] = useState(false);
+
   // Pomodoro state lives in App so timer survives tab changes
   const [pomoCfg, setPomoCfg] = useState<[number, number, number]>(loadPomoConfig);
   const [pomoMode, setPomoMode] = useState<0 | 1 | 2>(0);
@@ -133,6 +183,21 @@ function MeuAnoApp() {
     };
   }, []);
 
+  // Listen to Service Worker notification clicks to navigate directly to the relevant tab
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+    const onMessage = (event: MessageEvent) => {
+      const payload = event.data as { type?: string; tab?: string } | null;
+      if (payload?.type === 'MEU_ANO_NAVIGATE' && payload.tab) {
+        if ((MENU_TABS as readonly string[]).includes(payload.tab)) {
+          setTab(payload.tab as TabId);
+        }
+      }
+    };
+    navigator.serviceWorker.addEventListener('message', onMessage);
+    return () => navigator.serviceWorker.removeEventListener('message', onMessage);
+  }, []);
+
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (u) => {
       setUser(u);
@@ -145,6 +210,11 @@ function MeuAnoApp() {
       } else {
         setData(EMPTY_STATE);
         setReadyKeys(new Set());
+        setPrefAgua(DEFAULT_PREF_AGUA);
+        setPrefNotif(DEFAULT_PREF_NOTIF);
+        setPrefMidias(DEFAULT_PREF_MIDIAS);
+        setVaultConfig(null);
+        setVaultConfigLoaded(false);
       }
     });
     return unsub;
@@ -152,6 +222,7 @@ function MeuAnoApp() {
 
   const uid = user?.uid ?? null;
 
+  // Subscribe to all 14 owner-scoped collections
   useEffect(() => {
     if (!authReady || !uid) return;
 
@@ -181,10 +252,111 @@ function MeuAnoApp() {
       );
     });
 
+    // Subscribe to per-user preferences collection
+    const prefsQuery = query(
+      collection(db, 'users', uid, 'preferencias'),
+      where('ownerId', '==', uid),
+      limit(10)
+    );
+    const unsubPrefs = onSnapshot(
+      prefsQuery,
+      (snapshot) => {
+        for (const d of snapshot.docs) {
+          const val = d.data() as Record<string, unknown>;
+          if (d.id === 'agua' && typeof val.metaMl === 'number') {
+            setPrefAgua({ metaMl: val.metaMl });
+          } else if (d.id === 'notificacoes') {
+            setPrefNotif({
+              tarefas: Boolean(val.tarefas),
+              compromissos: Boolean(val.compromissos),
+              habitos: Boolean(val.habitos),
+              agua: Boolean(val.agua),
+              resumoDiario: Boolean(val.resumoDiario),
+              resumoHorario:
+                typeof val.resumoHorario === 'string'
+                  ? val.resumoHorario
+                  : DEFAULT_PREF_NOTIF.resumoHorario,
+              silencioInicio:
+                typeof val.silencioInicio === 'string'
+                  ? val.silencioInicio
+                  : DEFAULT_PREF_NOTIF.silencioInicio,
+              silencioFim:
+                typeof val.silencioFim === 'string'
+                  ? val.silencioFim
+                  : DEFAULT_PREF_NOTIF.silencioFim,
+              limiteDiario:
+                typeof val.limiteDiario === 'number'
+                  ? val.limiteDiario
+                  : DEFAULT_PREF_NOTIF.limiteDiario,
+            });
+          } else if (d.id === 'midias') {
+            setPrefMidias({
+              metaLivros:
+                typeof val.metaLivros === 'number'
+                  ? val.metaLivros
+                  : DEFAULT_PREF_MIDIAS.metaLivros,
+              metaFilmes:
+                typeof val.metaFilmes === 'number'
+                  ? val.metaFilmes
+                  : DEFAULT_PREF_MIDIAS.metaFilmes,
+              metaSeries:
+                typeof val.metaSeries === 'number'
+                  ? val.metaSeries
+                  : DEFAULT_PREF_MIDIAS.metaSeries,
+            });
+          }
+        }
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.LIST, `users/${uid}/preferencias`);
+      }
+    );
+
+    // Subscribe to health vault config doc (get only; list denied by rules)
+    const vaultRef = doc(db, 'users', uid, 'saude_config', 'vault');
+    const unsubVault = onSnapshot(
+      vaultRef,
+      (snap) => {
+        if (snap.exists()) {
+          setVaultConfig(snap.data() as SaudeVaultConfig);
+        } else {
+          setVaultConfig(null);
+        }
+        setVaultConfigLoaded(true);
+      },
+      (error) => {
+        setVaultConfigLoaded(true);
+        handleFirestoreError(error, OperationType.GET, `users/${uid}/saude_config/vault`);
+      }
+    );
+
     return () => {
       unsubscribers.forEach((fn) => fn());
+      unsubPrefs();
+      unsubVault();
     };
   }, [authReady, uid]);
+
+  const dataReady = readyKeys.size >= ALL_KEYS.length;
+
+  // Build grouped in-app notifications
+  const notifications = useMemo(
+    () => buildNotifications(data, prefNotif, prefAgua.metaMl),
+    [data, prefNotif, prefAgua.metaMl]
+  );
+
+  // Dispatch browser push notifications gently when permission was granted by user
+  useEffect(() => {
+    if (!dataReady || !uid) return;
+    const run = () => {
+      if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+        void dispatchBrowserNotifications(notifications, prefNotif);
+      }
+    };
+    run();
+    const timer = window.setInterval(run, 15 * 60 * 1000);
+    return () => window.clearInterval(timer);
+  }, [dataReady, uid, notifications, prefNotif]);
 
   // Save completed Pomodoro session
   const recordPomodoroSession = useCallback(
@@ -285,6 +457,33 @@ function MeuAnoApp() {
     },
     [uid, notify]
   );
+
+  // Frase do dia: favorite / unfavorite
+  const handleToggleFavoriteQuote = async (quote: DailyQuote, existing?: FraseFavorita) => {
+    if (!uid) return;
+    const id = existing ? safeId(existing.id) : safeId(String(quote.id));
+    const path = `users/${uid}/${COLLECTION_PATHS.frases}/${id}`;
+    try {
+      if (existing) {
+        await deleteDoc(doc(db, 'users', uid, COLLECTION_PATHS.frases, id));
+        notify('Frase removida das favoritas.', true);
+      } else {
+        await setDoc(doc(db, 'users', uid, COLLECTION_PATHS.frases, id), {
+          ownerId: uid,
+          quoteId: Math.max(1, Math.min(366, Math.round(quote.id))),
+          texto: sanitizeStr(quote.texto, 400),
+          autor: quote.autor ? sanitizeStr(quote.autor, 120) : null,
+          favoritadaEm: iso(),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        notify('Frase salva nas favoritas.', true);
+      }
+    } catch (error) {
+      notify(friendlyFirestoreMessage(error));
+      handleFirestoreError(error, existing ? OperationType.DELETE : OperationType.CREATE, path);
+    }
+  };
 
   // Lançamentos
   const handleSaveLanc = async (
@@ -504,9 +703,9 @@ function MeuAnoApp() {
     }
   };
 
-  // Metas pessoais
+  // Metas pessoais (inclui edição, reordenação e exclusão de etapas)
   const handleSaveMeta = async (
-    payload: Omit<MetaPessoal, 'id' | 'ownerId' | 'etapas'>,
+    payload: Omit<MetaPessoal, 'id' | 'ownerId'>,
     editId?: string
   ) => {
     if (!uid) return;
@@ -522,13 +721,13 @@ function MeuAnoApp() {
           prazo: payload.prazo,
           status: payload.status,
           pct: payload.pct,
+          etapas: payload.etapas,
           updatedAt: serverTimestamp(),
         });
       } else {
         await setDoc(doc(db, 'users', uid, COLLECTION_PATHS.meta, id), {
           ownerId: uid,
           ...payload,
-          etapas: [],
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
@@ -554,6 +753,298 @@ function MeuAnoApp() {
     }
   };
 
+  // Alimentação
+  const handleSaveRefeicao = async (
+    payload: Omit<Refeicao, 'id' | 'ownerId'>,
+    editId?: string
+  ) => {
+    if (!uid) return;
+    const id = editId ? safeId(editId) : safeId();
+    const path = `users/${uid}/${COLLECTION_PATHS.refeicoes}/${id}`;
+    try {
+      if (editId) {
+        await updateDoc(doc(db, 'users', uid, COLLECTION_PATHS.refeicoes, id), {
+          tipo: payload.tipo,
+          data: payload.data,
+          hor: payload.hor,
+          itens: payload.itens,
+          totalGramas: payload.totalGramas,
+          obs: payload.obs,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        await setDoc(doc(db, 'users', uid, COLLECTION_PATHS.refeicoes, id), {
+          ownerId: uid,
+          ...payload,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+      notify('Refeição salva.', true);
+    } catch (error) {
+      notify(friendlyFirestoreMessage(error));
+      handleFirestoreError(error, editId ? OperationType.UPDATE : OperationType.CREATE, path);
+    }
+  };
+
+  const handleSavePeso = async (payload: Omit<PesoCorporal, 'id' | 'ownerId'>) => {
+    if (!uid) return;
+    const id = safeId();
+    const path = `users/${uid}/${COLLECTION_PATHS.pesos}/${id}`;
+    try {
+      await setDoc(doc(db, 'users', uid, COLLECTION_PATHS.pesos, id), {
+        ownerId: uid,
+        ...payload,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      notify('Peso registrado.', true);
+    } catch (error) {
+      notify(friendlyFirestoreMessage(error));
+      handleFirestoreError(error, OperationType.CREATE, path);
+    }
+  };
+
+  // Água (integra automaticamente com hábito "Beber água" ao atingir a meta do dia)
+  const handleAddAgua = async (ml: number, targetDay?: string) => {
+    if (!uid) return;
+    const day = targetDay || iso();
+    const amount = Math.max(1, Math.min(10000, Math.round(ml)));
+    const id = safeId();
+    const path = `users/${uid}/${COLLECTION_PATHS.agua}/${id}`;
+    try {
+      await setDoc(doc(db, 'users', uid, COLLECTION_PATHS.agua, id), {
+        ownerId: uid,
+        data: day,
+        hor: nowHHMM(),
+        ml: amount,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+
+      const prevTotal = sum(
+        data.agua.filter((a) => a.data === day),
+        (a) => a.ml
+      );
+      const newTotal = prevTotal + amount;
+      let autoCompletedHabit = false;
+
+      if (day === iso() && newTotal >= prefAgua.metaMl) {
+        const waterHabits = data.hab.filter(
+          (h) => /água|agua/i.test(h.nome) && !(h.feitos || []).includes(day)
+        );
+        for (const h of waterHabits) {
+          let nextFeitos = [...(h.feitos || []), day];
+          if (nextFeitos.length > LIMITS.feitosMax) {
+            nextFeitos = nextFeitos.slice(nextFeitos.length - LIMITS.feitosMax);
+          }
+          await updateDoc(doc(db, 'users', uid, COLLECTION_PATHS.hab, h.id), {
+            feitos: nextFeitos,
+            updatedAt: serverTimestamp(),
+          });
+          autoCompletedHabit = true;
+        }
+      }
+
+      notify(
+        autoCompletedHabit
+          ? `+${amount} ml registrado. Meta atingida e hábito concluído!`
+          : `+${amount} ml registrado.`,
+        true
+      );
+    } catch (error) {
+      notify(friendlyFirestoreMessage(error));
+      handleFirestoreError(error, OperationType.CREATE, path);
+    }
+  };
+
+  const handleSaveMetaAgua = async (metaMl: number) => {
+    if (!uid) return;
+    const valid = Math.max(250, Math.min(15000, Math.round(metaMl)));
+    const path = `users/${uid}/preferencias/agua`;
+    try {
+      await setDoc(doc(db, 'users', uid, 'preferencias', 'agua'), {
+        ownerId: uid,
+        tipo: 'agua',
+        metaMl: valid,
+        updatedAt: serverTimestamp(),
+      });
+      notify('Meta diária de água salva.', true);
+    } catch (error) {
+      notify(friendlyFirestoreMessage(error));
+      handleFirestoreError(error, OperationType.WRITE, path);
+    }
+  };
+
+  const handleCreateWaterHabit = async () => {
+    if (!uid) return;
+    const existing = data.hab.some((h) => /água|agua/i.test(h.nome));
+    if (existing) {
+      notify('Já existe um hábito de beber água.', true);
+      return;
+    }
+    await handleSaveHabito({ nome: 'Beber água', freq: 'diária', hor: null });
+  };
+
+  // Preferências de notificações
+  const handleSavePrefNotif = async (next: Omit<PrefNotificacoes, 'ownerId' | 'tipo'>) => {
+    if (!uid) return;
+    const path = `users/${uid}/preferencias/notificacoes`;
+    try {
+      await setDoc(doc(db, 'users', uid, 'preferencias', 'notificacoes'), {
+        ownerId: uid,
+        tipo: 'notificacoes',
+        tarefas: Boolean(next.tarefas),
+        compromissos: Boolean(next.compromissos),
+        habitos: Boolean(next.habitos),
+        agua: Boolean(next.agua),
+        resumoDiario: Boolean(next.resumoDiario),
+        resumoHorario: next.resumoHorario,
+        silencioInicio: next.silencioInicio,
+        silencioFim: next.silencioFim,
+        limiteDiario: Math.max(1, Math.min(30, Math.round(next.limiteDiario))),
+        updatedAt: serverTimestamp(),
+      });
+      notify('Preferências de notificações salvas.', true);
+    } catch (error) {
+      notify(friendlyFirestoreMessage(error));
+      handleFirestoreError(error, OperationType.WRITE, path);
+    }
+  };
+
+  // Assistente de IA
+  const handleSaveAssistenteMsg = async (role: 'user' | 'assistant', content: string) => {
+    if (!uid) return;
+    const id = safeId();
+    const path = `users/${uid}/${COLLECTION_PATHS.msgs}/${id}`;
+    try {
+      await setDoc(doc(db, 'users', uid, COLLECTION_PATHS.msgs, id), {
+        ownerId: uid,
+        role,
+        content: sanitizeStr(content, 8000),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } catch (error) {
+      notify(friendlyFirestoreMessage(error));
+      handleFirestoreError(error, OperationType.CREATE, path);
+    }
+  };
+
+  const handleClearAssistenteHistory = async () => {
+    if (!uid) return;
+    try {
+      const batch = writeBatch(db);
+      data.msgs.forEach((m) => {
+        batch.delete(doc(db, 'users', uid, COLLECTION_PATHS.msgs, m.id));
+      });
+      await batch.commit();
+      notify('Histórico do assistente limpo.', true);
+    } catch (error) {
+      notify(friendlyFirestoreMessage(error));
+      handleFirestoreError(error, OperationType.DELETE, `users/${uid}/${COLLECTION_PATHS.msgs}`);
+    }
+  };
+
+  // Livros, Filmes e Séries
+  const handleSaveMidia = async (
+    payload: Omit<MidiaItem, 'id' | 'ownerId'>,
+    editId?: string,
+    capaDataUrl?: string | null
+  ) => {
+    if (!uid) return;
+    const id = editId ? safeId(editId) : safeId();
+    const path = `users/${uid}/${COLLECTION_PATHS.midias}/${id}`;
+    try {
+      if (editId) {
+        await updateDoc(doc(db, 'users', uid, COLLECTION_PATHS.midias, id), {
+          tipo: payload.tipo,
+          status: payload.status,
+          titulo: payload.titulo,
+          genero: payload.genero,
+          inicio: payload.inicio,
+          termino: payload.termino,
+          nota: payload.nota,
+          comentario: payload.comentario,
+          capaUrl: payload.capaUrl,
+          hasCapaUpload: payload.hasCapaUpload,
+          autor: payload.autor,
+          paginasLidas: payload.paginasLidas,
+          paginasTotal: payload.paginasTotal,
+          temporadaAtual: payload.temporadaAtual,
+          episodioAtual: payload.episodioAtual,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        await setDoc(doc(db, 'users', uid, COLLECTION_PATHS.midias, id), {
+          ownerId: uid,
+          ...payload,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      const capaRef = doc(db, 'users', uid, 'midia_capas', id);
+      if (capaDataUrl) {
+        const snap = await getDoc(capaRef);
+        if (snap.exists()) {
+          await updateDoc(capaRef, { dataUrl: capaDataUrl, updatedAt: serverTimestamp() });
+        } else {
+          await setDoc(capaRef, {
+            ownerId: uid,
+            dataUrl: capaDataUrl,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        }
+      } else if (editId && !payload.hasCapaUpload) {
+        await deleteDoc(capaRef).catch(() => undefined);
+      }
+
+      notify('Item salvo na biblioteca.', true);
+    } catch (error) {
+      notify(friendlyFirestoreMessage(error));
+      handleFirestoreError(error, editId ? OperationType.UPDATE : OperationType.CREATE, path);
+    }
+  };
+
+  const handleDeleteMidia = async (item: MidiaItem) => {
+    if (!uid) return;
+    try {
+      if (item.hasCapaUpload) {
+        await deleteDoc(doc(db, 'users', uid, 'midia_capas', item.id)).catch(() => undefined);
+      }
+      await deleteDoc(doc(db, 'users', uid, COLLECTION_PATHS.midias, item.id));
+      notify('Item removido.', true);
+    } catch (error) {
+      notify(friendlyFirestoreMessage(error));
+      handleFirestoreError(
+        error,
+        OperationType.DELETE,
+        `users/${uid}/${COLLECTION_PATHS.midias}/${item.id}`
+      );
+    }
+  };
+
+  const handleSavePrefMidias = async (next: Omit<PrefMidias, 'ownerId' | 'tipo'>) => {
+    if (!uid) return;
+    const path = `users/${uid}/preferencias/midias`;
+    try {
+      await setDoc(doc(db, 'users', uid, 'preferencias', 'midias'), {
+        ownerId: uid,
+        tipo: 'midias',
+        metaLivros: Math.max(0, Math.min(500, Math.round(next.metaLivros))),
+        metaFilmes: Math.max(0, Math.min(1000, Math.round(next.metaFilmes))),
+        metaSeries: Math.max(0, Math.min(500, Math.round(next.metaSeries))),
+        updatedAt: serverTimestamp(),
+      });
+      notify('Metas anuais de mídia salvas.', true);
+    } catch (error) {
+      notify(friendlyFirestoreMessage(error));
+      handleFirestoreError(error, OperationType.WRITE, path);
+    }
+  };
+
   if (!authReady) {
     return (
       <div className="min-h-dvh bg-[#090D16] text-[#94A3B8] flex items-center justify-center p-6">
@@ -574,44 +1065,59 @@ function MeuAnoApp() {
     .map((p) => p[0]?.toUpperCase())
     .join('');
 
-  const dataReady = readyKeys.size >= ALL_KEYS.length;
-
   return (
     <div className="min-h-dvh bg-[#090D16] text-[#F8FAFC] flex flex-col md:flex-row">
       {/* Desktop Sidebar */}
-      <aside className="hidden md:flex md:flex-col md:w-60 md:shrink-0 bg-[#111827] border-r border-[#1E293B] md:sticky md:top-0 md:h-dvh p-4 justify-between">
-        <div className="flex flex-col gap-6">
-          <div className="px-2 pt-1">
+      <aside className="hidden md:flex md:flex-col md:w-60 md:shrink-0 bg-[#111827] border-r border-[#1E293B] md:sticky md:top-0 md:h-dvh p-4 justify-between gap-4">
+        <div className="flex flex-col gap-4 min-h-0 flex-1">
+          <div className="px-2 pt-1 shrink-0">
             <span className="text-lg font-bold tracking-tight text-[#F8FAFC] whitespace-nowrap">
               MEU ANO
             </span>
           </div>
 
-          <nav aria-label="Menu principal" className="flex flex-col gap-1">
+          <nav
+            aria-label="Menu principal"
+            className="flex flex-col gap-0.5 overflow-y-auto pr-1 min-h-0 flex-1"
+          >
             {MENU_TABS.map((item) => {
               const Icon = NAV_ICONS[item];
               const active = tab === item;
+              const isNotif = item === 'Notificações';
+              const notifCount = isNotif ? notifications.length : 0;
               return (
                 <button
                   key={item}
                   type="button"
                   aria-current={active ? 'page' : undefined}
                   onClick={() => setTab(item)}
-                  className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors cursor-pointer whitespace-nowrap text-left min-h-[40px] ${
+                  className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors cursor-pointer whitespace-nowrap text-left min-h-[38px] shrink-0 ${
                     active
                       ? 'bg-[#2563EB] text-[#F8FAFC]'
                       : 'text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#1E293B]'
                   }`}
                 >
-                  <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  <span>{item}</span>
+                  <span className="flex items-center gap-3 min-w-0">
+                    <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span className="truncate">{item}</span>
+                  </span>
+                  {notifCount > 0 && (
+                    <span
+                      className={`font-mono text-xs tabular-nums ${
+                        active ? 'text-[#DBEAFE]' : 'text-[#38BDF8]'
+                      }`}
+                    >
+                      {notifCount}
+                    </span>
+                  )}
                 </button>
               );
             })}
           </nav>
         </div>
 
-        <div className="border-t border-[#1E293B] pt-4 flex flex-col gap-3">
+        <div className="border-t border-[#1E293B] pt-3 flex flex-col gap-2.5 shrink-0">
+          <PWAInstallButton />
           <div className="flex items-center gap-2.5 px-1 min-w-0">
             {user.photoURL && !avatarError ? (
               <img
@@ -649,14 +1155,25 @@ function MeuAnoApp() {
           <span className="text-base font-bold tracking-tight text-[#F8FAFC] whitespace-nowrap">
             MEU ANO
           </span>
-          <button
-            type="button"
-            onClick={() => void signOutUser()}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#CBD5E1] hover:text-[#F8FAFC] px-2.5 py-1.5 rounded-lg border border-[#2A3750] cursor-pointer whitespace-nowrap"
-          >
-            <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Sair</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setTab('Notificações')}
+              aria-label="Notificações"
+              className="inline-flex items-center gap-1 text-xs font-mono tabular-nums text-[#CBD5E1] hover:text-[#F8FAFC] px-2 py-1.5 rounded-lg border border-[#2A3750] cursor-pointer"
+            >
+              <Bell className="w-3.5 h-3.5" aria-hidden="true" />
+              {notifications.length > 0 && <span>{notifications.length}</span>}
+            </button>
+            <button
+              type="button"
+              onClick={() => void signOutUser()}
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#CBD5E1] hover:text-[#F8FAFC] px-2.5 py-1.5 rounded-lg border border-[#2A3750] cursor-pointer whitespace-nowrap"
+            >
+              <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Sair</span>
+            </button>
+          </div>
         </div>
         <nav
           aria-label="Menu principal móvel"
@@ -710,8 +1227,11 @@ function MeuAnoApp() {
               <DashboardView
                 userName={displayName}
                 data={data}
+                metaAguaMl={prefAgua.metaMl}
+                prefMidias={prefMidias}
                 onNavigate={setTab}
                 onToggleHabitToday={(h, d) => void handleToggleHabitDia(h, d)}
+                onToggleFavoriteQuote={handleToggleFavoriteQuote}
               />
             )}
             {tab === 'Financeiro' && (
@@ -762,6 +1282,49 @@ function MeuAnoApp() {
                 onNotify={notify}
               />
             )}
+            {tab === 'Alimentação' && (
+              <AlimentacaoView
+                refeicoes={data.refeicoes}
+                pesos={data.pesos}
+                onSaveRefeicao={handleSaveRefeicao}
+                onDeleteRefeicao={(id) => deleteItem('refeicoes', id)}
+                onSavePeso={handleSavePeso}
+                onDeletePeso={(id) => deleteItem('pesos', id)}
+                onNotify={notify}
+              />
+            )}
+            {tab === 'Água' && (
+              <AguaView
+                registros={data.agua}
+                metaMl={prefAgua.metaMl}
+                habitos={data.hab}
+                onAddAgua={handleAddAgua}
+                onDeleteAgua={(id) => deleteItem('agua', id)}
+                onSaveMetaMl={handleSaveMetaAgua}
+                onCreateWaterHabit={handleCreateWaterHabit}
+                onNotify={notify}
+              />
+            )}
+            {tab === 'Saúde' && (
+              <SaudeView
+                uid={uid!}
+                exames={data.exames}
+                vaultConfig={vaultConfig}
+                vaultConfigLoaded={vaultConfigLoaded}
+                onNotify={notify}
+              />
+            )}
+            {tab === 'Mídia' && (
+              <MidiaView
+                uid={uid!}
+                midias={data.midias}
+                prefs={prefMidias}
+                onSaveMidia={handleSaveMidia}
+                onDeleteMidia={handleDeleteMidia}
+                onSavePrefs={handleSavePrefMidias}
+                onNotify={notify}
+              />
+            )}
             {tab === 'Pomodoro' && (
               <PomodoroView
                 mode={pomoMode}
@@ -775,7 +1338,28 @@ function MeuAnoApp() {
                 onChangeConfig={handleChangePomoCfg}
               />
             )}
-            {tab === 'Estatísticas' && <EstatisticasView data={data} />}
+            {tab === 'Estatísticas' && (
+              <EstatisticasView data={data} prefMidias={prefMidias} />
+            )}
+            {tab === 'Assistente' && (
+              <AssistenteView
+                messages={data.msgs}
+                data={data}
+                metaAguaMl={prefAgua.metaMl}
+                onSaveMsg={handleSaveAssistenteMsg}
+                onClearHistory={handleClearAssistenteHistory}
+                onNotify={notify}
+              />
+            )}
+            {tab === 'Notificações' && (
+              <NotificacoesView
+                prefs={prefNotif}
+                notifications={notifications}
+                onSavePrefs={handleSavePrefNotif}
+                onNavigate={setTab}
+                onNotify={notify}
+              />
+            )}
           </>
         )}
       </main>

@@ -5,35 +5,12 @@
       "description": "Perfil privado do usuário autenticado no MEU ANO.",
       "type": "object",
       "properties": {
-        "uid": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$"
-        },
-        "displayName": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 120
-        },
-        "email": {
-          "type": "string",
-          "format": "email",
-          "minLength": 3,
-          "maxLength": 200
-        },
-        "photoURL": {
-          "type": ["string", "null"],
-          "maxLength": 500
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time"
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time"
-        }
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 200 },
+        "photoURL": { "type": ["string", "null"], "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "displayName", "email", "photoURL", "createdAt", "updatedAt"]
     },
@@ -42,356 +19,309 @@
       "description": "Lançamento financeiro (receita ou despesa).",
       "type": "object",
       "properties": {
-        "ownerId": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$"
-        },
-        "tipo": {
-          "type": "string",
-          "enum": ["receita", "despesa"]
-        },
-        "desc": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 160
-        },
-        "cat": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 60
-        },
-        "valor": {
-          "type": "number"
-        },
-        "data": {
-          "type": "string",
-          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
-          "maxLength": 10
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time"
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time"
-        }
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "tipo": { "type": "string", "enum": ["receita", "despesa"] },
+        "desc": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "cat": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "valor": { "type": "number" },
+        "data": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["ownerId", "tipo", "desc", "cat", "valor", "data", "createdAt", "updatedAt"]
     },
     "MetaFinanceira": {
       "title": "MetaFinanceira",
-      "description": "Meta de economia ou objetivo financeiro com histórico de movimentações.",
+      "description": "Meta de economia com histórico de movimentações.",
       "type": "object",
       "properties": {
-        "ownerId": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$"
-        },
-        "nome": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 120
-        },
-        "alvo": {
-          "type": "number"
-        },
-        "ini": {
-          "type": "string",
-          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
-          "maxLength": 10
-        },
-        "prazo": {
-          "type": "string",
-          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
-          "maxLength": 10
-        },
-        "obs": {
-          "type": ["string", "null"],
-          "maxLength": 500
-        },
-        "movs": {
-          "type": "array",
-          "description": "Lista limitada a 200 movimentações financeiras {v: number, d: YYYY-MM-DD}."
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time"
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time"
-        }
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "nome": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "alvo": { "type": "number" },
+        "ini": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "prazo": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "obs": { "type": ["string", "null"], "maxLength": 500 },
+        "movs": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["ownerId", "nome", "alvo", "ini", "prazo", "obs", "movs", "createdAt", "updatedAt"]
     },
     "Habito": {
       "title": "Habito",
-      "description": "Hábito diário ou semanal com controle de dias realizados.",
+      "description": "Hábito diário ou semanal.",
       "type": "object",
       "properties": {
-        "ownerId": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$"
-        },
-        "nome": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 120
-        },
-        "freq": {
-          "type": "string",
-          "enum": ["diária", "semanal"]
-        },
-        "hor": {
-          "type": ["string", "null"],
-          "pattern": "^\\d{2}:\\d{2}$",
-          "maxLength": 5
-        },
-        "criado": {
-          "type": "string",
-          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
-          "maxLength": 10
-        },
-        "feitos": {
-          "type": "array",
-          "description": "Lista de datas YYYY-MM-DD concluídas (máx 400)."
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time"
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time"
-        }
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "nome": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "freq": { "type": "string", "enum": ["diária", "semanal"] },
+        "hor": { "type": ["string", "null"], "pattern": "^\\d{2}:\\d{2}$", "maxLength": 5 },
+        "criado": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "feitos": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["ownerId", "nome", "freq", "hor", "criado", "feitos", "createdAt", "updatedAt"]
     },
     "Compromisso": {
       "title": "Compromisso",
-      "description": "Evento ou compromisso da agenda com horário inicial e final.",
+      "description": "Compromisso da agenda.",
       "type": "object",
       "properties": {
-        "ownerId": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$"
-        },
-        "titulo": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 160
-        },
-        "data": {
-          "type": "string",
-          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
-          "maxLength": 10
-        },
-        "ini": {
-          "type": "string",
-          "pattern": "^\\d{2}:\\d{2}$",
-          "maxLength": 5
-        },
-        "fim": {
-          "type": "string",
-          "pattern": "^\\d{2}:\\d{2}$",
-          "maxLength": 5
-        },
-        "obs": {
-          "type": ["string", "null"],
-          "maxLength": 500
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time"
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time"
-        }
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "titulo": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "data": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "ini": { "type": "string", "pattern": "^\\d{2}:\\d{2}$", "maxLength": 5 },
+        "fim": { "type": "string", "pattern": "^\\d{2}:\\d{2}$", "maxLength": 5 },
+        "obs": { "type": ["string", "null"], "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["ownerId", "titulo", "data", "ini", "fim", "obs", "createdAt", "updatedAt"]
     },
     "Tarefa": {
       "title": "Tarefa",
-      "description": "Tarefa pessoal com prioridade, vencimento e status.",
+      "description": "Tarefa pessoal.",
       "type": "object",
       "properties": {
-        "ownerId": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$"
-        },
-        "titulo": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 160
-        },
-        "obs": {
-          "type": ["string", "null"],
-          "maxLength": 500
-        },
-        "data": {
-          "type": "string",
-          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
-          "maxLength": 10
-        },
-        "hor": {
-          "type": ["string", "null"],
-          "pattern": "^\\d{2}:\\d{2}$",
-          "maxLength": 5
-        },
-        "prio": {
-          "type": "string",
-          "enum": ["baixa", "média", "alta"]
-        },
-        "status": {
-          "type": "string",
-          "enum": ["pendente", "em andamento", "concluída"]
-        },
-        "cat": {
-          "type": ["string", "null"],
-          "maxLength": 60
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time"
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time"
-        }
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "titulo": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "obs": { "type": ["string", "null"], "maxLength": 500 },
+        "data": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "hor": { "type": ["string", "null"], "pattern": "^\\d{2}:\\d{2}$", "maxLength": 5 },
+        "prio": { "type": "string", "enum": ["baixa", "média", "alta"] },
+        "status": { "type": "string", "enum": ["pendente", "em andamento", "concluída"] },
+        "cat": { "type": ["string", "null"], "maxLength": 60 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["ownerId", "titulo", "obs", "data", "hor", "prio", "status", "cat", "createdAt", "updatedAt"]
     },
     "MetaPessoal": {
       "title": "MetaPessoal",
-      "description": "Meta pessoal com etapas ou progresso manual.",
+      "description": "Meta pessoal com etapas.",
       "type": "object",
       "properties": {
-        "ownerId": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$"
-        },
-        "nome": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 120
-        },
-        "obs": {
-          "type": ["string", "null"],
-          "maxLength": 500
-        },
-        "cat": {
-          "type": "string",
-          "enum": ["Pessoal", "Profissional", "Financeira", "Estudos", "Saúde", "Outros"]
-        },
-        "ini": {
-          "type": "string",
-          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
-          "maxLength": 10
-        },
-        "prazo": {
-          "type": "string",
-          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
-          "maxLength": 10
-        },
-        "status": {
-          "type": "string",
-          "enum": ["em andamento", "pausada", "concluída"]
-        },
-        "pct": {
-          "type": ["number", "null"]
-        },
-        "etapas": {
-          "type": "array",
-          "description": "Lista limitada a 100 etapas {t: string, f: boolean}."
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time"
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time"
-        }
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "nome": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "obs": { "type": ["string", "null"], "maxLength": 500 },
+        "cat": { "type": "string", "enum": ["Pessoal", "Profissional", "Financeira", "Estudos", "Saúde", "Outros"] },
+        "ini": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "prazo": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "status": { "type": "string", "enum": ["em andamento", "pausada", "concluída"] },
+        "pct": { "type": ["number", "null"] },
+        "etapas": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["ownerId", "nome", "obs", "cat", "ini", "prazo", "status", "pct", "etapas", "createdAt", "updatedAt"]
     },
     "SessaoFoco": {
       "title": "SessaoFoco",
-      "description": "Registro de sessão Pomodoro concluída.",
+      "description": "Sessão Pomodoro concluída.",
       "type": "object",
       "properties": {
-        "ownerId": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$"
-        },
-        "data": {
-          "type": "string",
-          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
-          "maxLength": 10
-        },
-        "min": {
-          "type": "number"
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time"
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time"
-        }
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "data": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "min": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["ownerId", "data", "min", "createdAt", "updatedAt"]
+    },
+    "FraseFavorita": {
+      "title": "FraseFavorita",
+      "description": "Frase motivacional favoritada pelo usuário.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "quoteId": { "type": "integer" },
+        "texto": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "autor": { "type": ["string", "null"], "maxLength": 120 },
+        "favoritadaEm": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "quoteId", "texto", "autor", "favoritadaEm", "createdAt", "updatedAt"]
+    },
+    "Refeicao": {
+      "title": "Refeicao",
+      "description": "Refeição registrada com alimentos em gramas e macros opcionais.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "tipo": { "type": "string", "enum": ["café da manhã", "almoço", "jantar", "lanches"] },
+        "data": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "hor": { "type": "string", "pattern": "^\\d{2}:\\d{2}$", "maxLength": 5 },
+        "itens": { "type": "array" },
+        "totalGramas": { "type": "number" },
+        "obs": { "type": ["string", "null"], "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "tipo", "data", "hor", "itens", "totalGramas", "obs", "createdAt", "updatedAt"]
+    },
+    "PesoCorporal": {
+      "title": "PesoCorporal",
+      "description": "Registro opcional de peso corporal.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "data": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "kg": { "type": "number" },
+        "obs": { "type": ["string", "null"], "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "data", "kg", "obs", "createdAt", "updatedAt"]
+    },
+    "AguaRegistro": {
+      "title": "AguaRegistro",
+      "description": "Registro individual de ingestão de água em ml.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "data": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "hor": { "type": "string", "pattern": "^\\d{2}:\\d{2}$", "maxLength": 5 },
+        "ml": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "data", "hor", "ml", "createdAt", "updatedAt"]
+    },
+    "Preferencia": {
+      "title": "Preferencia",
+      "description": "Configurações de água, notificações e metas de mídia.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "tipo": { "type": "string", "enum": ["agua", "notificacoes", "midias"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "tipo", "updatedAt"]
+    },
+    "SaudeVaultConfig": {
+      "title": "SaudeVaultConfig",
+      "description": "Metadados do cofre criptografado AES-256-GCM e consentimento LGPD.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "saltB64": { "type": "string", "maxLength": 128 },
+        "verifyB64": { "type": "string", "maxLength": 512 },
+        "verifyIvB64": { "type": "string", "maxLength": 64 },
+        "lgpdConsentAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "saltB64", "verifyB64", "verifyIvB64", "lgpdConsentAt", "createdAt", "updatedAt"]
+    },
+    "ExameSaude": {
+      "title": "ExameSaude",
+      "description": "Exame ou consulta com payload sensível criptografado em AES-256-GCM.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "tipo": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "data": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "proximoCheckup": { "type": ["string", "null"], "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "periodicidadeMeses": { "type": "integer" },
+        "encryptedPayload": { "type": "string", "minLength": 1, "maxLength": 12000 },
+        "ivB64": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "hasAnexo": { "type": "boolean" },
+        "anexoMetaB64": { "type": ["string", "null"], "maxLength": 4000 },
+        "anexoIvB64": { "type": ["string", "null"], "maxLength": 64 },
+        "totalPartes": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "tipo", "data", "proximoCheckup", "periodicidadeMeses", "encryptedPayload", "ivB64", "hasAnexo", "anexoMetaB64", "anexoIvB64", "totalPartes", "createdAt", "updatedAt"]
+    },
+    "ExameArquivoParte": {
+      "title": "ExameArquivoParte",
+      "description": "Parte criptografada (AES-256-GCM) de anexo PDF/imagem de exame.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "exameId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "parteIdx": { "type": "integer" },
+        "cipherB64": { "type": "string", "minLength": 1, "maxLength": 820000 },
+        "ivB64": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "exameId", "parteIdx", "cipherB64", "ivB64", "createdAt", "updatedAt"]
+    },
+    "AssistenteMsg": {
+      "title": "AssistenteMsg",
+      "description": "Mensagem do chat com o Assistente de IA.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "role": { "type": "string", "enum": ["user", "assistant"] },
+        "content": { "type": "string", "minLength": 1, "maxLength": 8000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "role", "content", "createdAt", "updatedAt"]
+    },
+    "MidiaItem": {
+      "title": "MidiaItem",
+      "description": "Livro, filme ou série acompanhado pelo usuário.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "tipo": { "type": "string", "enum": ["livro", "filme", "serie"] },
+        "status": { "type": "string", "enum": ["quero", "andamento", "concluido", "abandonado"] },
+        "titulo": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "genero": { "type": ["string", "null"], "maxLength": 60 },
+        "inicio": { "type": ["string", "null"], "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "termino": { "type": ["string", "null"], "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "nota": { "type": ["integer", "null"] },
+        "comentario": { "type": ["string", "null"], "maxLength": 1000 },
+        "capaUrl": { "type": ["string", "null"], "maxLength": 500 },
+        "hasCapaUpload": { "type": "boolean" },
+        "autor": { "type": ["string", "null"], "maxLength": 120 },
+        "paginasLidas": { "type": ["integer", "null"] },
+        "paginasTotal": { "type": ["integer", "null"] },
+        "temporadaAtual": { "type": ["integer", "null"] },
+        "episodioAtual": { "type": ["integer", "null"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "tipo", "status", "titulo", "genero", "inicio", "termino", "nota", "comentario", "capaUrl", "hasCapaUpload", "autor", "paginasLidas", "paginasTotal", "temporadaAtual", "episodioAtual", "createdAt", "updatedAt"]
+    },
+    "MidiaCapa": {
+      "title": "MidiaCapa",
+      "description": "Miniatura de capa enviada pelo usuário (data URL compactada).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "dataUrl": { "type": "string", "minLength": 20, "maxLength": 180000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "dataUrl", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
-    "/users/{userId}": {
-      "schema": { "$ref": "#/entities/UserProfile" },
-      "description": "Perfil privado do usuário autenticado."
-    },
-    "/users/{userId}/lancamentos/{docId}": {
-      "schema": { "$ref": "#/entities/Lancamento" },
-      "description": "Lançamentos financeiros privados do usuário."
-    },
-    "/users/{userId}/metas_financeiras/{docId}": {
-      "schema": { "$ref": "#/entities/MetaFinanceira" },
-      "description": "Metas financeiras privadas do usuário."
-    },
-    "/users/{userId}/habitos/{docId}": {
-      "schema": { "$ref": "#/entities/Habito" },
-      "description": "Hábitos privados do usuário."
-    },
-    "/users/{userId}/compromissos/{docId}": {
-      "schema": { "$ref": "#/entities/Compromisso" },
-      "description": "Compromissos de agenda privados do usuário."
-    },
-    "/users/{userId}/tarefas/{docId}": {
-      "schema": { "$ref": "#/entities/Tarefa" },
-      "description": "Tarefas privadas do usuário."
-    },
-    "/users/{userId}/metas_pessoais/{docId}": {
-      "schema": { "$ref": "#/entities/MetaPessoal" },
-      "description": "Metas pessoais privadas do usuário."
-    },
-    "/users/{userId}/sessoes_foco/{docId}": {
-      "schema": { "$ref": "#/entities/SessaoFoco" },
-      "description": "Sessões Pomodoro concluídas pelo usuário."
-    }
+    "/users/{userId}": { "schema": { "$ref": "#/entities/UserProfile" }, "description": "Perfil privado." },
+    "/users/{userId}/lancamentos/{docId}": { "schema": { "$ref": "#/entities/Lancamento" }, "description": "Lançamentos financeiros." },
+    "/users/{userId}/metas_financeiras/{docId}": { "schema": { "$ref": "#/entities/MetaFinanceira" }, "description": "Metas financeiras." },
+    "/users/{userId}/habitos/{docId}": { "schema": { "$ref": "#/entities/Habito" }, "description": "Hábitos." },
+    "/users/{userId}/compromissos/{docId}": { "schema": { "$ref": "#/entities/Compromisso" }, "description": "Compromissos." },
+    "/users/{userId}/tarefas/{docId}": { "schema": { "$ref": "#/entities/Tarefa" }, "description": "Tarefas." },
+    "/users/{userId}/metas_pessoais/{docId}": { "schema": { "$ref": "#/entities/MetaPessoal" }, "description": "Metas pessoais." },
+    "/users/{userId}/sessoes_foco/{docId}": { "schema": { "$ref": "#/entities/SessaoFoco" }, "description": "Sessões Pomodoro." },
+    "/users/{userId}/frases_favoritas/{docId}": { "schema": { "$ref": "#/entities/FraseFavorita" }, "description": "Frases favoritas." },
+    "/users/{userId}/refeicoes/{docId}": { "schema": { "$ref": "#/entities/Refeicao" }, "description": "Refeições." },
+    "/users/{userId}/pesos/{docId}": { "schema": { "$ref": "#/entities/PesoCorporal" }, "description": "Peso corporal." },
+    "/users/{userId}/agua_registros/{docId}": { "schema": { "$ref": "#/entities/AguaRegistro" }, "description": "Registros de água." },
+    "/users/{userId}/preferencias/{docId}": { "schema": { "$ref": "#/entities/Preferencia" }, "description": "Preferências do usuário." },
+    "/users/{userId}/saude_config/{docId}": { "schema": { "$ref": "#/entities/SaudeVaultConfig" }, "description": "Configuração do cofre de saúde." },
+    "/users/{userId}/exames/{docId}": { "schema": { "$ref": "#/entities/ExameSaude" }, "description": "Exames criptografados." },
+    "/users/{userId}/exames_arquivos/{docId}": { "schema": { "$ref": "#/entities/ExameArquivoParte" }, "description": "Anexos criptografados em partes." },
+    "/users/{userId}/assistente_msgs/{docId}": { "schema": { "$ref": "#/entities/AssistenteMsg" }, "description": "Histórico do Assistente de IA." },
+    "/users/{userId}/midias/{docId}": { "schema": { "$ref": "#/entities/MidiaItem" }, "description": "Livros, filmes e séries." },
+    "/users/{userId}/midia_capas/{docId}": { "schema": { "$ref": "#/entities/MidiaCapa" }, "description": "Capas enviadas pelo usuário." }
   }
 }
