@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import express, { type Request, type Response, type NextFunction } from 'express';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -45,6 +46,43 @@ function checkRateLimit(uid: string): { allowed: boolean; remaining: number; ret
   prev.push(now);
   rateBuckets.set(uid, prev);
   return { allowed: true, remaining: RATE_MAX_REQ - prev.length, retryAfterSec: 0 };
+}
+
+// Rate limiter for auth attempts (prevents brute force / email bombing)
+const authRateBuckets = new Map<string, number[]>();
+const AUTH_LIMITS = {
+  login: { max: 10, windowMs: 10 * 60 * 1000 },
+  signup: { max: 6, windowMs: 15 * 60 * 1000 },
+  magic_link: { max: 5, windowMs: 15 * 60 * 1000 },
+  reset: { max: 5, windowMs: 15 * 60 * 1000 },
+} as const;
+type AuthAction = keyof typeof AUTH_LIMITS;
+
+function checkAuthRateLimit(key: string, action: AuthAction): { allowed: boolean; retryAfterSec: number } {
+  const cfg = AUTH_LIMITS[action];
+  const now = Date.now();
+  const prev = (authRateBuckets.get(key) || []).filter((ts) => now - ts < cfg.windowMs);
+  if (prev.length >= cfg.max) {
+    const oldest = prev[0] ?? now;
+    const retryAfterSec = Math.max(1, Math.ceil((cfg.windowMs - (now - oldest)) / 1000));
+    authRateBuckets.set(key, prev);
+    return { allowed: false, retryAfterSec };
+  }
+  prev.push(now);
+  authRateBuckets.set(key, prev);
+  // Keep map bounded in long-lived servers
+  if (authRateBuckets.size > 5000) {
+    for (const [k, list] of authRateBuckets.entries()) {
+      if (list.every((ts) => now - ts > 15 * 60 * 1000)) {
+        authRateBuckets.delete(k);
+      }
+    }
+  }
+  return { allowed: true, retryAfterSec: 0 };
+}
+
+function hashKeyPart(raw: string): string {
+  return crypto.createHash('sha256').update(raw.trim().toLowerCase()).digest('hex').slice(0, 24);
 }
 
 interface AuthedRequest extends Request {
@@ -112,10 +150,64 @@ function sanitizeHistory(raw: unknown): ChatTurnInput[] {
 
 async function createApp() {
   const app = express();
+  app.set('trust proxy', 1);
   app.use(express.json({ limit: '64kb' }));
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true });
+  });
+
+  app.post('/api/auth/guard', (req: Request, res: Response) => {
+    const body = req.body as { action?: unknown; email?: unknown } | null;
+    const action = typeof body?.action === 'string' ? body.action : '';
+    if (!(action in AUTH_LIMITS)) {
+      res.status(400).json({ error: 'Ação inválida.' });
+      return;
+    }
+    const typedAction = action as AuthAction;
+    const ip = hashKeyPart(req.ip || req.socket.remoteAddress || 'unknown');
+    const ipCheck = checkAuthRateLimit(`ip:${typedAction}:${ip}`, typedAction);
+    if (!ipCheck.allowed) {
+      res.setHeader('Retry-After', String(ipCheck.retryAfterSec));
+      res.status(429).json({
+        allowed: false,
+        retryAfterSec: ipCheck.retryAfterSec,
+        error: 'Você tentou muitas vezes. Aguarde alguns minutos e tente de novo.',
+      });
+      return;
+    }
+
+    if (
+      (typedAction === 'magic_link' || typedAction === 'reset') &&
+      typeof body?.email === 'string' &&
+      body.email.trim().length > 0
+    ) {
+      const emailHash = hashKeyPart(body.email);
+      const emailCheck = checkAuthRateLimit(`em:${typedAction}:${emailHash}`, typedAction);
+      if (!emailCheck.allowed) {
+        res.setHeader('Retry-After', String(emailCheck.retryAfterSec));
+        res.status(429).json({
+          allowed: false,
+          retryAfterSec: emailCheck.retryAfterSec,
+          error: 'Aguarde alguns minutos antes de solicitar um novo e-mail.',
+        });
+        return;
+      }
+    }
+
+    res.json({ allowed: true });
+  });
+
+  app.post('/api/auth/sessions/revoke-all', requireFirebaseAuth, async (req: AuthedRequest, res: Response) => {
+    const uid = req.userUid!;
+    try {
+      await getAuth(adminApp).revokeRefreshTokens(uid);
+      res.json({ ok: true, revokedTokens: true });
+    } catch {
+      // Starter Tier projects may not grant Admin IAM to revokeRefreshTokens;
+      // clients still revoke active sessions immediately via Firestore listener.
+      res.json({ ok: true, revokedTokens: false });
+    }
   });
 
   app.post('/api/assistant', requireFirebaseAuth, async (req: AuthedRequest, res: Response) => {

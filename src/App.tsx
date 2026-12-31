@@ -27,6 +27,7 @@ import {
   LogOut,
   MessageSquare,
   Repeat,
+  Settings,
   Target,
   Utensils,
   Wallet,
@@ -36,10 +37,12 @@ import {
   DEFAULT_PREF_AGUA,
   DEFAULT_PREF_MIDIAS,
   DEFAULT_PREF_NOTIF,
+  DEFAULT_PREF_PERFIL,
   LIMITS,
   MENU_TABS,
   safeId,
   sanitizeStr,
+  TERMOS_VERSAO_ATUAL,
   type AppDataState,
   type CollectionKey,
   type Compromisso,
@@ -49,11 +52,14 @@ import {
   type MetaFinanceira,
   type MetaPessoal,
   type MidiaItem,
+  type ObjetivoPrincipal,
   type PesoCorporal,
   type PrefMidias,
   type PrefNotificacoes,
+  type PrefPerfil,
   type Refeicao,
   type SaudeVaultConfig,
+  type SessaoDispositivo,
   type SessaoFoco,
   type TabId,
   type Tarefa,
@@ -63,15 +69,24 @@ import {
   db,
   ensureUserProfile,
   friendlyFirestoreMessage,
+  getOrCreateDeviceId,
   handleFirestoreError,
+  isPendingMagicLink,
   OperationType,
+  registerCurrentDeviceSession,
   signOutUser,
+  updateUserDisplayName,
 } from './lib/firebase';
 import { iso, sum } from './lib/date';
 import { buildNotifications, dispatchBrowserNotifications, nowHHMM } from './lib/notifications';
+import { getPinLockConfig, type PinLockConfig } from './lib/pinLock';
+import { getPasskeyRecord } from './lib/webauthn';
 import type { DailyQuote } from './data/quotes';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { LoginView } from './components/LoginView';
+import { OnboardingView } from './components/OnboardingView';
+import { EmailVerificationView } from './components/EmailVerificationView';
+import { AppLockGate } from './components/AppLockGate';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { DashboardView } from './components/views/DashboardView';
 import { FinanceiroView } from './components/views/FinanceiroView';
@@ -87,6 +102,7 @@ import { PomodoroView } from './components/views/PomodoroView';
 import { EstatisticasView } from './components/views/EstatisticasView';
 import { AssistenteView } from './components/views/AssistenteView';
 import { NotificacoesView } from './components/views/NotificacoesView';
+import { ConfiguracoesView } from './components/views/ConfiguracoesView';
 
 const NAV_ICONS: Record<TabId, typeof LayoutDashboard> = {
   Dashboard: LayoutDashboard,
@@ -103,6 +119,7 @@ const NAV_ICONS: Record<TabId, typeof LayoutDashboard> = {
   Estatísticas: BarChart3,
   Assistente: MessageSquare,
   Notificações: Bell,
+  Configurações: Settings,
 };
 
 const EMPTY_STATE: AppDataState = {
@@ -159,8 +176,19 @@ function MeuAnoApp() {
     useState<Omit<PrefNotificacoes, 'ownerId' | 'tipo'>>(DEFAULT_PREF_NOTIF);
   const [prefMidias, setPrefMidias] =
     useState<Omit<PrefMidias, 'ownerId' | 'tipo'>>(DEFAULT_PREF_MIDIAS);
+  const [prefPerfil, setPrefPerfil] =
+    useState<Omit<PrefPerfil, 'ownerId' | 'tipo'>>(DEFAULT_PREF_PERFIL);
+  const [perfilLoaded, setPerfilLoaded] = useState(false);
   const [vaultConfig, setVaultConfig] = useState<SaudeVaultConfig | null>(null);
   const [vaultConfigLoaded, setVaultConfigLoaded] = useState(false);
+
+  // Security & device sessions
+  const [pendingMagicLink, setPendingMagicLink] = useState<boolean>(() => isPendingMagicLink());
+  const [dispositivos, setDispositivos] = useState<SessaoDispositivo[]>([]);
+  const currentDeviceIdRef = useRef<string>(getOrCreateDeviceId());
+  const [emailVerifiedTick, setEmailVerifiedTick] = useState(0);
+  const [pinCfg, setPinCfg] = useState<PinLockConfig | null>(null);
+  const [appLocked, setAppLocked] = useState(false);
 
   // Pomodoro state lives in App so timer survives tab changes
   const [pomoCfg, setPomoCfg] = useState<[number, number, number]>(loadPomoConfig);
@@ -204,27 +232,63 @@ function MeuAnoApp() {
       setAvatarError(false);
       setAuthReady(true);
       if (u) {
-        void ensureUserProfile(u).catch((err) => {
-          console.error('Profile sync error:', err);
-        });
+        const storedPin = getPinLockConfig(u.uid);
+        const storedPasskey = getPasskeyRecord(u.uid);
+        setPinCfg(storedPin);
+        setAppLocked(Boolean(storedPin || storedPasskey));
+        if (u.emailVerified) {
+          void ensureUserProfile(u).catch((err) => {
+            console.error('Profile sync error:', err);
+          });
+          void registerCurrentDeviceSession(u)
+            .then((devId) => {
+              currentDeviceIdRef.current = devId;
+            })
+            .catch(() => undefined);
+        }
       } else {
         setData(EMPTY_STATE);
         setReadyKeys(new Set());
         setPrefAgua(DEFAULT_PREF_AGUA);
         setPrefNotif(DEFAULT_PREF_NOTIF);
         setPrefMidias(DEFAULT_PREF_MIDIAS);
+        setPrefPerfil(DEFAULT_PREF_PERFIL);
+        setPerfilLoaded(false);
+        setDispositivos([]);
         setVaultConfig(null);
         setVaultConfigLoaded(false);
+        setPinCfg(null);
+        setAppLocked(false);
       }
     });
     return unsub;
   }, []);
 
   const uid = user?.uid ?? null;
+  const emailVerified = Boolean(user?.emailVerified);
 
-  // Subscribe to all 14 owner-scoped collections
+  // Idle auto-lock timer when optional PIN is enabled
   useEffect(() => {
-    if (!authReady || !uid) return;
+    if (!uid || !pinCfg || pinCfg.timeoutMinutes <= 0 || appLocked) return;
+    let idleTimer: number | null = null;
+    const reset = () => {
+      if (idleTimer !== null) window.clearTimeout(idleTimer);
+      idleTimer = window.setTimeout(() => {
+        setAppLocked(true);
+      }, pinCfg.timeoutMinutes * 60 * 1000);
+    };
+    const events = ['mousemove', 'keydown', 'touchstart', 'click'] as const;
+    events.forEach((ev) => window.addEventListener(ev, reset, { passive: true }));
+    reset();
+    return () => {
+      if (idleTimer !== null) window.clearTimeout(idleTimer);
+      events.forEach((ev) => window.removeEventListener(ev, reset));
+    };
+  }, [uid, pinCfg, appLocked]);
+
+  // Subscribe to all 14 owner-scoped collections (only once email is verified)
+  useEffect(() => {
+    if (!authReady || !uid || !emailVerified) return;
 
     const unsubscribers = ALL_KEYS.map((key) => {
       const colName = COLLECTION_PATHS[key];
@@ -304,12 +368,48 @@ function MeuAnoApp() {
                   ? val.metaSeries
                   : DEFAULT_PREF_MIDIAS.metaSeries,
             });
+          } else if (d.id === 'perfil') {
+            setPrefPerfil({
+              nome: typeof val.nome === 'string' ? val.nome : null,
+              objetivo:
+                typeof val.objetivo === 'string'
+                  ? (val.objetivo as ObjetivoPrincipal)
+                  : null,
+              onboardingDone: Boolean(val.onboardingDone),
+              termosAceitosEm:
+                typeof val.termosAceitosEm === 'string' ? val.termosAceitosEm : null,
+              termosVersao:
+                typeof val.termosVersao === 'string'
+                  ? val.termosVersao
+                  : TERMOS_VERSAO_ATUAL,
+            });
           }
         }
+        setPerfilLoaded(true);
       },
       (error) => {
+        setPerfilLoaded(true);
         handleFirestoreError(error, OperationType.LIST, `users/${uid}/preferencias`);
       }
+    );
+
+    // Subscribe to connected devices; immediately sign out if THIS device was revoked remotely
+    const devicesQuery = query(
+      collection(db, 'users', uid, 'sessoes_dispositivos'),
+      where('ownerId', '==', uid),
+      limit(25)
+    );
+    const unsubDevices = onSnapshot(
+      devicesQuery,
+      (snapshot) => {
+        const list = snapshot.docs.map((d) => ({ id: d.id, ...d.data() })) as SessaoDispositivo[];
+        setDispositivos(list);
+        const mine = list.find((s) => s.id === currentDeviceIdRef.current);
+        if (mine?.revoked) {
+          void signOutUser();
+        }
+      },
+      () => undefined
     );
 
     // Subscribe to health vault config doc (get only; list denied by rules)
@@ -333,9 +433,10 @@ function MeuAnoApp() {
     return () => {
       unsubscribers.forEach((fn) => fn());
       unsubPrefs();
+      unsubDevices();
       unsubVault();
     };
-  }, [authReady, uid]);
+  }, [authReady, uid, emailVerified, emailVerifiedTick]);
 
   const dataReady = readyKeys.size >= ALL_KEYS.length;
 
@@ -1045,6 +1146,42 @@ function MeuAnoApp() {
     }
   };
 
+  // Perfil / Onboarding
+  const handleSavePerfil = async (next: Omit<PrefPerfil, 'ownerId' | 'tipo'>) => {
+    if (!uid || !user) return;
+    const path = `users/${uid}/preferencias/perfil`;
+    try {
+      await setDoc(doc(db, 'users', uid, 'preferencias', 'perfil'), {
+        ownerId: uid,
+        tipo: 'perfil',
+        nome: next.nome ? sanitizeStr(next.nome, 120) : null,
+        objetivo: next.objetivo ?? null,
+        onboardingDone: Boolean(next.onboardingDone),
+        termosAceitosEm: next.termosAceitosEm ?? null,
+        termosVersao: sanitizeStr(next.termosVersao || TERMOS_VERSAO_ATUAL, 20),
+        updatedAt: serverTimestamp(),
+      });
+      if (next.nome) {
+        void updateUserDisplayName(user, next.nome).catch(() => undefined);
+      }
+      setPrefPerfil(next);
+      notify('Preferências salvas.', true);
+    } catch (error) {
+      notify(friendlyFirestoreMessage(error));
+      handleFirestoreError(error, OperationType.WRITE, path);
+    }
+  };
+
+  const handleCompleteOnboarding = async (
+    nextPerfil: Omit<PrefPerfil, 'ownerId' | 'tipo'>,
+    metaAguaMl: number
+  ) => {
+    await handleSavePerfil(nextPerfil);
+    if (metaAguaMl !== prefAgua.metaMl) {
+      await handleSaveMetaAgua(metaAguaMl);
+    }
+  };
+
   if (!authReady) {
     return (
       <div className="min-h-dvh bg-[#090D16] text-[#94A3B8] flex items-center justify-center p-6">
@@ -1054,10 +1191,69 @@ function MeuAnoApp() {
   }
 
   if (!user) {
-    return <LoginView />;
+    return (
+      <LoginView
+        pendingMagicLink={pendingMagicLink}
+        onMagicLinkHandled={() => setPendingMagicLink(false)}
+      />
+    );
   }
 
-  const displayName = user.displayName || user.email?.split('@')[0] || 'Usuário';
+  if (!user.emailVerified) {
+    return (
+      <EmailVerificationView
+        user={user}
+        onVerified={async () => {
+          setEmailVerifiedTick((t) => t + 1);
+          await ensureUserProfile(user).catch(() => undefined);
+          await registerCurrentDeviceSession(user)
+            .then((devId) => {
+              currentDeviceIdRef.current = devId;
+            })
+            .catch(() => undefined);
+        }}
+      />
+    );
+  }
+
+  const displayName =
+    prefPerfil.nome || user.displayName || user.email?.split('@')[0] || 'Usuário';
+
+  if (appLocked && (pinCfg || getPasskeyRecord(user.uid))) {
+    return (
+      <AppLockGate
+        uid={user.uid}
+        userName={displayName}
+        pinLength={pinCfg?.pinLength ?? 4}
+        hasPin={Boolean(pinCfg)}
+        onUnlock={() => setAppLocked(false)}
+        onSignOut={signOutUser}
+      />
+    );
+  }
+
+  if (!perfilLoaded) {
+    return (
+      <div className="min-h-dvh bg-[#090D16] text-[#94A3B8] flex items-center justify-center p-6">
+        <p className="text-sm">Preparando seu espaço...</p>
+      </div>
+    );
+  }
+
+  if (!prefPerfil.onboardingDone) {
+    return (
+      <OnboardingView
+        uid={user.uid}
+        userEmail={user.email || ''}
+        initialName={prefPerfil.nome || user.displayName || ''}
+        initialWaterMl={prefAgua.metaMl}
+        existingAcceptedTermsAt={prefPerfil.termosAceitosEm}
+        onComplete={handleCompleteOnboarding}
+        onSignOut={signOutUser}
+      />
+    );
+  }
+
   const initials = displayName
     .split(' ')
     .filter(Boolean)
@@ -1229,6 +1425,7 @@ function MeuAnoApp() {
                 data={data}
                 metaAguaMl={prefAgua.metaMl}
                 prefMidias={prefMidias}
+                objetivoPrincipal={prefPerfil.objetivo}
                 onNavigate={setTab}
                 onToggleHabitToday={(h, d) => void handleToggleHabitDia(h, d)}
                 onToggleFavoriteQuote={handleToggleFavoriteQuote}
@@ -1357,6 +1554,24 @@ function MeuAnoApp() {
                 notifications={notifications}
                 onSavePrefs={handleSavePrefNotif}
                 onNavigate={setTab}
+                onNotify={notify}
+              />
+            )}
+            {tab === 'Configurações' && (
+              <ConfiguracoesView
+                user={user}
+                data={data}
+                prefPerfil={prefPerfil}
+                metaAguaMl={prefAgua.metaMl}
+                prefNotif={prefNotif}
+                prefMidias={prefMidias}
+                dispositivos={dispositivos}
+                currentDeviceId={currentDeviceIdRef.current}
+                onSavePerfil={handleSavePerfil}
+                onPinConfigChange={(cfg) => {
+                  setPinCfg(cfg);
+                  if (!cfg) setAppLocked(false);
+                }}
                 onNotify={notify}
               />
             )}

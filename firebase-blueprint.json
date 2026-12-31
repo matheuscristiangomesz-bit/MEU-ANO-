@@ -195,7 +195,7 @@
       "type": "object",
       "properties": {
         "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
-        "tipo": { "type": "string", "enum": ["agua", "notificacoes", "midias"] },
+        "tipo": { "type": "string", "enum": ["agua", "notificacoes", "midias", "perfil"] },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["ownerId", "tipo", "updatedAt"]
@@ -301,6 +301,23 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["ownerId", "dataUrl", "createdAt", "updatedAt"]
+    },
+    "SessaoDispositivo": {
+      "title": "SessaoDispositivo",
+      "description": "Dispositivo conectado com sessão ativa ou revogada (sem tokens ou senhas).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "deviceName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "deviceType": { "type": "string", "enum": ["desktop", "mobile", "tablet"] },
+        "browser": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "os": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "revoked": { "type": "boolean" },
+        "lastActiveAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "deviceName", "deviceType", "browser", "os", "revoked", "lastActiveAt", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -322,6 +339,7 @@
     "/users/{userId}/exames_arquivos/{docId}": { "schema": { "$ref": "#/entities/ExameArquivoParte" }, "description": "Anexos criptografados em partes." },
     "/users/{userId}/assistente_msgs/{docId}": { "schema": { "$ref": "#/entities/AssistenteMsg" }, "description": "Histórico do Assistente de IA." },
     "/users/{userId}/midias/{docId}": { "schema": { "$ref": "#/entities/MidiaItem" }, "description": "Livros, filmes e séries." },
-    "/users/{userId}/midia_capas/{docId}": { "schema": { "$ref": "#/entities/MidiaCapa" }, "description": "Capas enviadas pelo usuário." }
+    "/users/{userId}/midia_capas/{docId}": { "schema": { "$ref": "#/entities/MidiaCapa" }, "description": "Capas enviadas pelo usuário." },
+    "/users/{userId}/sessoes_dispositivos/{docId}": { "schema": { "$ref": "#/entities/SessaoDispositivo" }, "description": "Dispositivos conectados." }
   }
 }

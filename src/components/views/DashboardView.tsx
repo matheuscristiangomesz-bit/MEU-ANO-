@@ -1,6 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Check, Circle, Heart } from 'lucide-react';
-import type { AppDataState, FraseFavorita, Habito, PrefMidias, TabId } from '../../types';
+import type {
+  AppDataState,
+  FraseFavorita,
+  Habito,
+  ObjetivoPrincipal,
+  PrefMidias,
+  TabId,
+} from '../../types';
 import {
   br,
   brl,
@@ -20,16 +27,49 @@ interface DashboardViewProps {
   data: AppDataState;
   metaAguaMl: number;
   prefMidias: Omit<PrefMidias, 'ownerId' | 'tipo'>;
+  objetivoPrincipal?: ObjetivoPrincipal | null;
   onNavigate: (tab: TabId) => void;
   onToggleHabitToday: (hab: Habito, dateIso: string) => void;
   onToggleFavoriteQuote: (quote: DailyQuote, existing?: FraseFavorita) => Promise<void>;
 }
+
+const OBJETIVO_DESTAQUE: Record<
+  ObjetivoPrincipal,
+  { tab: TabId; title: string; cta: string }
+> = {
+  financas: {
+    tab: 'Financeiro',
+    title: 'Seu foco atual: organizar suas finanças e acompanhar metas de economia.',
+    cta: 'Abrir Financeiro',
+  },
+  saude: {
+    tab: 'Água',
+    title: 'Seu foco atual: cuidar da saúde, hidratação e alimentação diária.',
+    cta: 'Abrir Água',
+  },
+  estudos: {
+    tab: 'Pomodoro',
+    title: 'Seu foco atual: manter constância nos estudos e sessões de concentração.',
+    cta: 'Abrir Pomodoro',
+  },
+  produtividade: {
+    tab: 'Tarefas',
+    title: 'Seu foco atual: executar tarefas prioritárias e manter sua rotina em dia.',
+    cta: 'Abrir Tarefas',
+  },
+  outro: {
+    tab: 'Metas',
+    title: 'Seu foco atual: acompanhar suas metas pessoais passo a passo.',
+    cta: 'Abrir Metas',
+  },
+};
 
 export function DashboardView({
   userName,
   data,
   metaAguaMl,
   prefMidias,
+  objetivoPrincipal,
   onNavigate,
   onToggleHabitToday,
   onToggleFavoriteQuote,
@@ -126,6 +166,19 @@ export function DashboardView({
           {new Date().toLocaleDateString('pt-BR', { dateStyle: 'full' })}
         </p>
       </header>
+
+      {objetivoPrincipal && OBJETIVO_DESTAQUE[objetivoPrincipal] && (
+        <div className="bg-[#111827] border border-[#1E293B] rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-[#CBD5E1]">{OBJETIVO_DESTAQUE[objetivoPrincipal].title}</p>
+          <button
+            type="button"
+            className={BTN_LINK}
+            onClick={() => onNavigate(OBJETIVO_DESTAQUE[objetivoPrincipal].tab)}
+          >
+            {OBJETIVO_DESTAQUE[objetivoPrincipal].cta}
+          </button>
+        </div>
+      )}
 
       {/* Frase do dia */}
       <section className={CARD_CLS}>

@@ -13,6 +13,7 @@ export const MENU_TABS = [
   'Estatísticas',
   'Assistente',
   'Notificações',
+  'Configurações',
 ] as const;
 
 export type TabId = (typeof MENU_TABS)[number];
@@ -188,6 +189,35 @@ export interface PrefMidias {
   metaSeries: number;
 }
 
+export type ObjetivoPrincipal =
+  | 'financas'
+  | 'saude'
+  | 'estudos'
+  | 'produtividade'
+  | 'outro';
+
+export interface PrefPerfil {
+  ownerId: string;
+  tipo: 'perfil';
+  nome: string | null;
+  objetivo: ObjetivoPrincipal | null;
+  onboardingDone: boolean;
+  termosAceitosEm: string | null;
+  termosVersao: string;
+}
+
+export interface SessaoDispositivo {
+  id: string;
+  ownerId: string;
+  deviceName: string;
+  deviceType: 'desktop' | 'mobile' | 'tablet';
+  browser: string;
+  os: string;
+  revoked: boolean;
+  lastActiveAt?: { toMillis?: () => number; toDate?: () => Date } | null;
+  createdAt?: { toMillis?: () => number; toDate?: () => Date } | null;
+}
+
 export interface SaudeVaultConfig {
   ownerId: string;
   saltB64: string;
@@ -307,6 +337,22 @@ export const DEFAULT_PREF_MIDIAS: Omit<PrefMidias, 'ownerId' | 'tipo'> = {
   metaLivros: 12,
   metaFilmes: 24,
   metaSeries: 6,
+};
+export const TERMOS_VERSAO_ATUAL = '2026-12';
+export const DEFAULT_PREF_PERFIL: Omit<PrefPerfil, 'ownerId' | 'tipo'> = {
+  nome: null,
+  objetivo: null,
+  onboardingDone: false,
+  termosAceitosEm: null,
+  termosVersao: TERMOS_VERSAO_ATUAL,
+};
+
+export const OBJETIVO_LABELS: Record<ObjetivoPrincipal, string> = {
+  financas: 'Finanças',
+  saude: 'Saúde',
+  estudos: 'Estudos',
+  produtividade: 'Produtividade',
+  outro: 'Outro',
 };
 
 export const LIMITS = {

@@ -255,7 +255,30 @@ service cloud.firestore {
             && d.metaLivros is int && d.metaLivros >= 0 && d.metaLivros <= 500
             && d.metaFilmes is int && d.metaFilmes >= 0 && d.metaFilmes <= 1000
             && d.metaSeries is int && d.metaSeries >= 0 && d.metaSeries <= 500)
+          || (docId == 'perfil'
+            && d.keys().hasAll(['ownerId', 'tipo', 'nome', 'objetivo', 'onboardingDone', 'termosAceitosEm', 'termosVersao', 'updatedAt'])
+            && d.keys().hasOnly(['ownerId', 'tipo', 'nome', 'objetivo', 'onboardingDone', 'termosAceitosEm', 'termosVersao', 'updatedAt'])
+            && d.tipo == 'perfil'
+            && isOptStr(d.nome, 120)
+            && (d.objetivo == null || d.objetivo in ['financas', 'saude', 'estudos', 'produtividade', 'outro'])
+            && d.onboardingDone is bool
+            && isOptIsoDate(d.termosAceitosEm)
+            && isReqStr(d.termosVersao, 20))
         );
+    }
+
+    function isValidSessaoDispositivo(d, userId) {
+      return d.keys().hasAll(['ownerId', 'deviceName', 'deviceType', 'browser', 'os', 'revoked', 'lastActiveAt', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['ownerId', 'deviceName', 'deviceType', 'browser', 'os', 'revoked', 'lastActiveAt', 'createdAt', 'updatedAt'])
+        && d.ownerId == userId
+        && isReqStr(d.deviceName, 120)
+        && d.deviceType in ['desktop', 'mobile', 'tablet']
+        && isReqStr(d.browser, 60)
+        && isReqStr(d.os, 60)
+        && d.revoked is bool
+        && d.lastActiveAt is timestamp
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
     }
 
     function isValidSaudeConfig(d, userId) {
@@ -359,7 +382,7 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'photoURL', 'updatedAt']);
-      allow delete: if false;
+      allow delete: if isVerifiedOwner(userId) && isValidId(userId);
 
       match /lancamentos/{docId} {
         allow get: if isOwner(userId) && isValidId(docId);
@@ -514,6 +537,14 @@ service cloud.firestore {
         allow list: if false;
         allow create: if isVerifiedOwner(userId) && isValidId(docId) && isValidMidiaCapa(incoming(), userId) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
         allow update: if isVerifiedOwner(userId) && isValidId(docId) && isValidMidiaCapa(incoming(), userId) && incoming().ownerId == existing().ownerId && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly(['dataUrl', 'updatedAt']);
+        allow delete: if isVerifiedOwner(userId) && isValidId(docId);
+      }
+
+      match /sessoes_dispositivos/{docId} {
+        allow get: if isOwner(userId) && isValidId(docId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId) && isValidId(docId) && isValidSessaoDispositivo(incoming(), userId) && incoming().createdAt == request.time && incoming().updatedAt == request.time && incoming().lastActiveAt == request.time;
+        allow update: if isVerifiedOwner(userId) && isValidId(docId) && isValidSessaoDispositivo(incoming(), userId) && incoming().ownerId == existing().ownerId && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly(['deviceName', 'browser', 'os', 'revoked', 'lastActiveAt', 'updatedAt']);
         allow delete: if isVerifiedOwner(userId) && isValidId(docId);
       }
     }

@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-sans: "Inter", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
   --color-canvas: #090D16;
   --color-surface: #111827;
@@ -28,7 +28,7 @@
 html {
   background-color: #090D16;
   color: #F8FAFC;
-  font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  font-family: "Inter", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
   scroll-padding-top: env(safe-area-inset-top, 0px);
 }
 
@@ -62,9 +62,30 @@ input, select, textarea {
   animation: fadeSlide 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+.auth-enter {
+  animation: fadeSlide 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.auth-enter-delay {
+  animation: fadeSlide 0.4s cubic-bezier(0.16, 1, 0.3, 1) 0.08s both;
+}
+
+.auth-glow {
+  background-image:
+    radial-gradient(640px circle at 18% 18%, rgba(37, 99, 235, 0.14), transparent 60%),
+    radial-gradient(480px circle at 82% 85%, rgba(56, 189, 248, 0.08), transparent 60%);
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .view-enter {
+  .view-enter,
+  .auth-enter,
+  .auth-enter-delay {
     animation: none;
+  }
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
 
