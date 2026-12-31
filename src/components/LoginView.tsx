@@ -489,8 +489,14 @@ export function LoginView({ pendingMagicLink = false, onMagicLinkHandled }: Logi
                   }}
                   onBlur={() => setEmailTouched(true)}
                   placeholder="voce@exemplo.com"
-                  aria-invalid={Boolean(emailInvalidMsg)}
-                  aria-describedby={emailInvalidMsg ? emailErrId : undefined}
+                  aria-invalid={Boolean(emailInvalidMsg || (mode === 'login' && errorState?.field === 'general'))}
+                  aria-describedby={
+                    emailInvalidMsg
+                      ? emailErrId
+                      : errorState?.field === 'general'
+                        ? formAlertId
+                        : undefined
+                  }
                   className={`${INPUT_CLS} rounded-xl ${
                     emailInvalidMsg ? 'border-[#EF4444]' : ''
                   }`}
@@ -559,8 +565,14 @@ export function LoginView({ pendingMagicLink = false, onMagicLinkHandled }: Logi
                       }}
                       onBlur={() => setPasswordTouched(true)}
                       placeholder={mode === 'signup' ? 'Mínimo de 8 caracteres' : 'Sua senha'}
-                      aria-invalid={Boolean(passwordInvalidMsg)}
-                      aria-describedby={passwordInvalidMsg ? pwErrId : undefined}
+                      aria-invalid={Boolean(passwordInvalidMsg || (mode === 'login' && errorState?.field === 'general'))}
+                      aria-describedby={
+                        passwordInvalidMsg
+                          ? pwErrId
+                          : errorState?.field === 'general'
+                            ? formAlertId
+                            : undefined
+                      }
                       className={`${INPUT_CLS} rounded-xl pr-11 ${
                         passwordInvalidMsg ? 'border-[#EF4444]' : ''
                       }`}
@@ -670,7 +682,10 @@ export function LoginView({ pendingMagicLink = false, onMagicLinkHandled }: Logi
 
               <button
                 type="submit"
-                disabled={busy}
+                disabled={
+                  busy ||
+                  (mode === 'magic' && (cooldownSec > 0 || magicAttempts >= MAX_MAGIC_ATTEMPTS))
+                }
                 className={`${BTN_PRIMARY} w-full py-3 rounded-xl`}
               >
                 {busyAction === 'submit' && (
@@ -684,7 +699,11 @@ export function LoginView({ pendingMagicLink = false, onMagicLinkHandled }: Logi
                       : mode === 'signup'
                         ? 'Criar conta e continuar'
                         : mode === 'magic'
-                          ? 'Enviar link de acesso'
+                          ? cooldownSec > 0
+                            ? `Aguarde ${cooldownSec}s para reenviar`
+                            : magicAttempts >= MAX_MAGIC_ATTEMPTS
+                              ? 'Limite de envios atingido'
+                              : 'Enviar link de acesso'
                           : mode === 'magic_confirm'
                             ? 'Confirmar e entrar'
                             : 'Enviar link de recuperação'}

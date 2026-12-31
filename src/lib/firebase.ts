@@ -453,6 +453,17 @@ export async function revokeAllSessionsEverywhere(user: User): Promise<{ revoked
 
 // Deletes all Firestore documents belonging to the user and then deletes the Auth account.
 export async function deleteAllUserDataAndAccount(user: User): Promise<void> {
+  // Check recent authentication before wiping Firestore so we never delete data
+  // if Firebase Auth later rejects deleteUser with auth/requires-recent-login.
+  const lastSignInMs = user.metadata.lastSignInTime
+    ? new Date(user.metadata.lastSignInTime).getTime()
+    : 0;
+  if (!lastSignInMs || Date.now() - lastSignInMs > 5 * 60 * 1000) {
+    const err = new Error('requires-recent-login') as Error & { code: string };
+    err.code = 'auth/requires-recent-login';
+    throw err;
+  }
+
   const uid = user.uid;
   const collectionsToWipe = [
     ...Object.values(COLLECTION_PATHS),
